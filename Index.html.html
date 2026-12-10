@@ -141,6 +141,7 @@ const startBtn= document.getElementById("startBtn");
 const flipBtn = document.getElementById("flipBtn");
 const stage   = document.getElementById("stage");
 const handsEl = document.getElementById("hands");
+const emptyHandsMarkup = handsEl.innerHTML;
 const countEl = document.getElementById("count");
 const fpsEl   = document.getElementById("fps");
 
@@ -223,7 +224,7 @@ function stop(){
   statusEl.style.display = "flex";
   statusEl.classList.remove("error");
   statusEl.textContent = "Camera stopped.";
-  handsEl.innerHTML = '<p class="empty">Point a hand at the camera to start reading landmarks.</p>';
+  handsEl.innerHTML = emptyHandsMarkup;
   countEl.textContent = "0";
 }
 
@@ -242,12 +243,15 @@ function loop(){
   requestAnimationFrame(loop);
 }
 
+function handSide(res, i){
+  return res.handedness?.[i]?.[0]?.categoryName ?? "Right";
+}
+
 function draw(res){
   ctx.clearRect(0,0,canvas.width,canvas.height);
   if (!res.landmarks) return;
   res.landmarks.forEach((lm, i) => {
-    const side = res.handedness?.[i]?.[0]?.categoryName ?? "Right";
-    const color = side === "Left" ? "#f2a65a" : "#4cc9f0";
+    const color = handSide(res, i) === "Left" ? "#f2a65a" : "#4cc9f0";
     ctx.lineWidth = Math.max(2, canvas.width * 0.004);
     ctx.strokeStyle = color;
     for (const [a,b] of CONNECTIONS){
@@ -290,29 +294,29 @@ function analyze(lm){
   else if (key === "10001") gesture = "Call me";
   else if (key === "01111") gesture = "Four";
   else if (key === "11000") gesture = "Gun";
-  return { up, pinch, gesture, count: up.filter(Boolean).length, size };
+  return { up, pinch, gesture };
 }
 
 function report(res){
   const n = res.landmarks?.length ?? 0;
   countEl.textContent = n;
   if (!n){
-    handsEl.innerHTML = '<p class="empty">Point a hand at the camera to start reading landmarks.</p>';
+    handsEl.innerHTML = emptyHandsMarkup;
     return;
   }
   handsEl.innerHTML = res.landmarks.map((lm, i) => {
-    const side  = res.handedness?.[i]?.[0]?.categoryName ?? "Right";
+    const side  = handSide(res, i);
     const score = res.handedness?.[i]?.[0]?.score ?? 0;
     const a = analyze(lm);
-    const open = a.up.map((v,j) => v ? FINGERS[j] : null).filter(Boolean).join(", ") || "none";
+    const openFingers = FINGERS.filter((_, j) => a.up[j]);
     const pinchPct = Math.max(0, Math.min(100, Math.round((1 - a.pinch / 1.2) * 100)));
     return `
       <div class="hand" data-side="${side}">
         <h2>${side} hand · ${Math.round(score*100)}% confidence</h2>
         <p class="gesture">${a.gesture}</p>
         <div class="rows">
-          <div><span>Fingers extended</span><b>${a.count} of 5</b></div>
-          <div><span>Which ones</span><b>${open}</b></div>
+          <div><span>Fingers extended</span><b>${openFingers.length} of 5</b></div>
+          <div><span>Which ones</span><b>${openFingers.join(", ") || "none"}</b></div>
           <div><span>Thumb to index gap</span><b>${a.pinch.toFixed(2)}</b></div>
           <div><span>Wrist position</span><b>x ${lm[0].x.toFixed(2)} · y ${lm[0].y.toFixed(2)}</b></div>
           <div><span>Index tip depth</span><b>${(lm[8].z ?? 0).toFixed(3)}</b></div>
